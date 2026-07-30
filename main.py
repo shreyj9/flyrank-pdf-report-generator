@@ -13,6 +13,7 @@ from database import (
     database_is_healthy,
     get_report,
     initialize_database,
+    list_report_alerts,
     list_reports,
     query_report_data,
 )
@@ -133,3 +134,9 @@ def download_report(report_id: str) -> FileResponse:
         media_type="application/pdf",
         filename=artifact_name,
     )
+
+
+@app.get("/alerts")
+def report_alerts() -> dict[str, object]:
+    alerts = list_report_alerts()
+    return {"count": len(alerts), "alerts": alerts}

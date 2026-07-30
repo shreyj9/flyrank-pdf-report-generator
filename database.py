@@ -203,3 +203,113 @@ def list_reports(limit: int = 20) -> list[dict[str, Any]]:
             (limit,),
         ).fetchall()
     return [_serialize_row(row) or {} for row in rows]
+
+
+def claim_next_report(worker_id: str) -> dict[str, Any] | None:
+    with connect() as connection:
+        with connection.transaction():
+            row = connection.execute(
+                """
+                WITH next_report AS (
+                    SELECT id
+                    FROM report_jobs
+                    WHERE status IN ('queued', 'retrying')
+                      AND available_at <= NOW()
+                    ORDER BY created_at
+                    FOR UPDATE SKIP LOCKED
+                    LIMIT 1
+                )
+                UPDATE report_jobs AS jobs
+                SET status = 'running', attempts = jobs.attempts + 1,
+                    worker_id = %s, started_at = COALESCE(jobs.started_at, NOW()),
+                    updated_at = NOW(), error = NULL
+                FROM next_report
+                WHERE jobs.id = next_report.id
+                RETURNING jobs.*
+                """,
+                (worker_id,),
+            ).fetchone()
+    return _serialize_row(row)
+
+
+def mark_report_succeeded(report_id: str, artifact_name: str) -> None:
+    with connect() as connection:
+        connection.execute(
+            """
+            UPDATE report_jobs
+            SET status = 'succeeded', artifact_name = %s, error = NULL,
+                completed_at = NOW(), updated_at = NOW()
+            WHERE id = %s AND status = 'running'
+            """,
+            (artifact_name, report_id),
+        )
+
+
+def schedule_report_retry_or_fail(report: dict[str, Any], error_message: str) -> str:
+    attempts = int(report["attempts"])
+    max_attempts = int(report["max_attempts"])
+    report_id = str(report["id"])
+
+    if attempts < max_attempts:
+        backoff_seconds = min(2**attempts, 8)
+        with connect() as connection:
+            connection.execute(
+                """
+                UPDATE report_jobs
+                SET status = 'retrying', error = %s,
+                    available_at = NOW() + (%s * INTERVAL '1 second'),
+                    updated_at = NOW()
+                WHERE id = %s
+                """,
+                (error_message, backoff_seconds, report_id),
+            )
+        return "retrying"
+
+    with connect() as connection:
+        with connection.transaction():
+            connection.execute(
+                """
+                UPDATE report_jobs
+                SET status = 'failed', error = %s,
+                    completed_at = NOW(), updated_at = NOW()
+                WHERE id = %s
+                """,
+                (error_message, report_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO report_alerts (report_id, message)
+                VALUES (%s, %s)
+                ON CONFLICT (report_id) DO NOTHING
+                """,
+                (report_id, error_message),
+            )
+    return "failed"
+
+
+def recover_stale_reports(stale_seconds: int) -> int:
+    with connect() as connection:
+        cursor = connection.execute(
+            """
+            UPDATE report_jobs
+            SET status = 'retrying',
+                error = 'Worker lease expired; report returned to queue',
+                available_at = NOW(), updated_at = NOW(), worker_id = NULL
+            WHERE status = 'running'
+              AND updated_at < NOW() - (%s * INTERVAL '1 second')
+            """,
+            (stale_seconds,),
+        )
+        return cursor.rowcount
+
+
+def list_report_alerts() -> list[dict[str, Any]]:
+    with connect() as connection:
+        rows = connection.execute(
+            """
+            SELECT id, report_id, message, acknowledged, created_at, acknowledged_at
+            FROM report_alerts
+            ORDER BY created_at DESC
+            """
+        ).fetchall()
+    return [_serialize_row(row) or {} for row in rows]

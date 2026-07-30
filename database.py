@@ -133,3 +133,73 @@ def query_report_data(start_date: str | None, end_date: str | None) -> dict[str,
             "orders": list(orders),
         }
     )
+
+from uuid import uuid4
+
+from psycopg.types.json import Jsonb
+
+
+def _serialize_row(row: dict[str, Any] | None) -> dict[str, Any] | None:
+    return _convert(row) if row is not None else None
+
+
+def create_or_get_report(
+    *,
+    title: str,
+    start_date: str | None,
+    end_date: str | None,
+    max_attempts: int,
+    simulate_failures: int,
+    idempotency_key: str | None,
+) -> tuple[dict[str, Any], bool]:
+    report_id = uuid4()
+    effective_key = (idempotency_key or "").strip() or str(report_id)
+    request_payload = {
+        "title": title,
+        "start_date": start_date,
+        "end_date": end_date,
+        "simulate_failures": simulate_failures,
+    }
+
+    with connect() as connection:
+        inserted = connection.execute(
+            """
+            INSERT INTO report_jobs (id, idempotency_key, request, max_attempts)
+            VALUES (%s, %s, %s, %s)
+            ON CONFLICT (idempotency_key) DO NOTHING
+            RETURNING *
+            """,
+            (report_id, effective_key, Jsonb(request_payload), max_attempts),
+        ).fetchone()
+        if inserted:
+            return _serialize_row(inserted) or {}, False
+
+        existing = connection.execute(
+            "SELECT * FROM report_jobs WHERE idempotency_key = %s",
+            (effective_key,),
+        ).fetchone()
+        if existing is None:
+            raise RuntimeError("Idempotency lookup failed")
+        return _serialize_row(existing) or {}, True
+
+
+def get_report(report_id: str) -> dict[str, Any] | None:
+    with connect() as connection:
+        row = connection.execute(
+            "SELECT * FROM report_jobs WHERE id = %s",
+            (report_id,),
+        ).fetchone()
+    return _serialize_row(row)
+
+
+def list_reports(limit: int = 20) -> list[dict[str, Any]]:
+    with connect() as connection:
+        rows = connection.execute(
+            """
+            SELECT * FROM report_jobs
+            ORDER BY created_at DESC
+            LIMIT %s
+            """,
+            (limit,),
+        ).fetchall()
+    return [_serialize_row(row) or {} for row in rows]

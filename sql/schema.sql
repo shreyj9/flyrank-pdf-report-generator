@@ -29,3 +29,33 @@ INSERT INTO orders (id, customer_name, category, amount, order_date, status) VAL
     (19, 'Maple Works', 'Content', 720.00, '2026-07-25', 'completed'),
     (20, 'Nova Education', 'Analytics', 2600.00, '2026-07-28', 'completed')
 ON CONFLICT (id) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS report_jobs (
+    id UUID PRIMARY KEY,
+    idempotency_key TEXT NOT NULL UNIQUE,
+    request JSONB NOT NULL,
+    status TEXT NOT NULL DEFAULT 'queued'
+        CHECK (status IN ('queued', 'running', 'retrying', 'succeeded', 'failed')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    max_attempts INTEGER NOT NULL DEFAULT 3 CHECK (max_attempts BETWEEN 1 AND 5),
+    available_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    worker_id TEXT,
+    artifact_name TEXT,
+    error TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    started_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS report_jobs_queue_idx
+ON report_jobs (status, available_at, created_at);
+
+CREATE TABLE IF NOT EXISTS report_alerts (
+    id BIGSERIAL PRIMARY KEY,
+    report_id UUID NOT NULL UNIQUE REFERENCES report_jobs(id) ON DELETE CASCADE,
+    message TEXT NOT NULL,
+    acknowledged BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    acknowledged_at TIMESTAMPTZ
+);

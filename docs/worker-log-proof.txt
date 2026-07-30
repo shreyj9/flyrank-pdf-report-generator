@@ -1,0 +1,23 @@
+worker-1  | worker=77547292f360:1 status=ready
+worker-1  | report=071e7c16-460d-4a49-9126-ba810b3f0fd9 status=succeeded attempts=1 artifact=sales-report-071e7c16-460d-4a49-9126-ba810b3f0fd9.pdf
+worker-1  | report=5c4f8f7a-5dfd-4a83-bc62-0f07c59db3ac status=retrying attempts=1 error=RuntimeError: Simulated report failure on attempt 1
+worker-1  | Traceback (most recent call last):
+worker-1  |   File "/app/worker.py", line 36, in process_one_report
+worker-1  |     raise RuntimeError(f"Simulated report failure on attempt {report['attempts']}")
+worker-1  | RuntimeError: Simulated report failure on attempt 1
+worker-1  | report=5c4f8f7a-5dfd-4a83-bc62-0f07c59db3ac status=retrying attempts=2 error=RuntimeError: Simulated report failure on attempt 2
+worker-1  | Traceback (most recent call last):
+worker-1  |   File "/app/worker.py", line 36, in process_one_report
+worker-1  |     raise RuntimeError(f"Simulated report failure on attempt {report['attempts']}")
+worker-1  | RuntimeError: Simulated report failure on attempt 2
+worker-1  | report=5c4f8f7a-5dfd-4a83-bc62-0f07c59db3ac status=succeeded attempts=3 artifact=sales-report-5c4f8f7a-5dfd-4a83-bc62-0f07c59db3ac.pdf
+worker-1  | Traceback (most recent call last):
+worker-1  | report=e32db933-5a40-4a57-82c5-7e6efa7be581 status=retrying attempts=1 error=RuntimeError: Simulated report failure on attempt 1
+worker-1  |   File "/app/worker.py", line 36, in process_one_report
+worker-1  |     raise RuntimeError(f"Simulated report failure on attempt {report['attempts']}")
+worker-1  | RuntimeError: Simulated report failure on attempt 1
+worker-1  | report=e32db933-5a40-4a57-82c5-7e6efa7be581 status=failed attempts=2 error=RuntimeError: Simulated report failure on attempt 2
+worker-1  | Traceback (most recent call last):
+worker-1  |   File "/app/worker.py", line 36, in process_one_report
+worker-1  |     raise RuntimeError(f"Simulated report failure on attempt {report['attempts']}")
+worker-1  | RuntimeError: Simulated report failure on attempt 2

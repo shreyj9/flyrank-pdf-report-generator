@@ -1,0 +1,6 @@
+unknown report -> 404
+normal submit -> 202 in 0.014s
+duplicate key -> same report in 0.013s
+normal report -> succeeded with 2-page PDF artifact
+transient failure -> retried and produced PDF on attempt 3
+permanent failure -> failed status and alert record
